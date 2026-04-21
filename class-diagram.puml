@@ -1,0 +1,490 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+left to right direction
+
+package "Core Domain (Mongoose Models)" {
+  class User {
+    +_id: ObjectId
+    +firstName: String
+    +lastName: String
+    +email: String <<unique>>
+    +password: String <<select:false>>
+    +phone: String
+    +profilePicture: String = ""
+    +role: UserRole = client
+    +isVerified: Boolean = false
+    +verificationCodeHash: String?
+    +verificationCodeExpires: Date?
+    +resetPasswordToken: String?
+    +resetPasswordExpires: Date?
+    +rating: Number = 0
+    +ratingCount: Number = 0
+    +isActive: Boolean = true
+    +lastLogin: Date?
+    +createdAt: Date
+    +updatedAt: Date
+    --
+    +comparePassword(candidatePassword): Promise<Boolean>
+    +generateAuthToken(): String
+    +getFullName(): String
+  }
+
+  class FavoriteAddress {
+    +name: String
+    +address: String
+    +lat: Number
+    +lng: Number
+  }
+
+  class UserPaymentMethod {
+    +type: UserPaymentMethodType
+    +isDefault: Boolean
+  }
+
+  class UserPaymentDetails {
+    +cardNumber: String?
+    +cardHolder: String?
+    +expiryDate: String?
+    +paypalEmail: String?
+  }
+
+  class Driver {
+    +_id: ObjectId
+    +user: ObjectId
+    +licenseNumber: String
+    +licenseExpiry: Date
+    +idCard: String
+    +isVerified: Boolean = false
+    +isAvailable: Boolean = false
+    +currentRide: ObjectId?
+    +currentLocation: GeoPoint = Point([0,0])
+    +balance: Number = 0
+    +completedRides: Number = 0
+    +completedDeliveries: Number = 0
+    +status: DriverStatus = pending
+    +rejectionReason: String?
+    +createdAt: Date
+    +updatedAt: Date
+  }
+
+  class Vehicle {
+    +type: VehicleType
+    +make: String
+    +model: String
+    +year: Number
+    +color: String
+    +licensePlate: String
+    +insuranceNumber: String
+    +insuranceExpiry: Date
+  }
+
+  class DriverServices {
+    +rides: Boolean = true
+    +deliveries: Boolean = true
+  }
+
+  class BankInfo {
+    +accountHolder: String?
+    +accountNumber: String?
+    +bankName: String?
+    +iban: String?
+  }
+
+  class DriverDocument {
+    +type: DriverDocumentType
+    +url: String?
+    +verified: Boolean = false
+    +uploadedAt: Date
+  }
+
+  class Trip {
+    +_id: ObjectId
+    +driver: ObjectId
+    +title: String?
+    +origin: TripPoint
+    +destination: TripPoint
+    +departureTime: Date
+    +expectedArrivalTime: Date?
+    +maxDeliveries: Number = 3
+    +availableCapacity: Number = 3
+    +status: TripStatus = planned
+    +notes: String?
+    +createdAt: Date
+    +updatedAt: Date
+  }
+
+  class TripPoint {
+    +address: String
+    +location: GeoPoint
+  }
+
+  class Delivery {
+    +_id: ObjectId
+    +sender: ObjectId
+    +assignedDriver: ObjectId?
+    +trip: ObjectId?
+    +capacityReserved: Boolean = false <<select:false>>
+    +pickup: DeliveryPoint
+    +dropoff: DeliveryPoint
+    +recipient: Recipient
+    +package: DeliveryPackage
+    +deliveryNote: String?
+    +pricing: DeliveryPricing
+    +payment: DeliveryPayment
+    +status: DeliveryStatus = Pending
+    +rejectedBy: List<ObjectId>
+    +proofOfDelivery: ProofOfDelivery?
+    +timeline: DeliveryTimeline?
+    +cancellation: DeliveryCancellation?
+    +isUrgent: Boolean = false
+    +createdAt: Date
+    +updatedAt: Date
+  }
+
+  class DeliveryPoint {
+    +address: String
+    +location: GeoPoint
+  }
+
+  class Recipient {
+    +name: String
+    +phone: String
+  }
+
+  class DeliveryPackage {
+    +type: String
+    +description: String
+    +weightKg: Number?
+    +sizeCategory: PackageSize
+  }
+
+  class DeliveryPricing {
+    +baseFee: Number = 0
+    +distanceFee: Number = 0
+    +weightSurcharge: Number = 0
+    +sizeSurcharge: Number = 0
+    +urgentSurcharge: Number = 0
+    +estimatedPrice: Number
+    +finalPrice: Number?
+    +currency: String = "DZD"
+  }
+
+  class DeliveryPayment {
+    +method: DeliveryPaymentMethod
+    +status: DeliveryPaymentStatus = pending
+    +transactionId: String?
+  }
+
+  class ProofOfDelivery {
+    +photoUrl: String?
+    +recipientName: String?
+    +recipientSignature: String?
+    +recipientCode: String?
+    +notes: String?
+    +confirmedAt: Date?
+  }
+
+  class DeliveryTimeline {
+    +acceptedAt: Date?
+    +driverArrivedPickupAt: Date?
+    +pickedUpAt: Date?
+    +inTransitAt: Date?
+    +arrivedDropoffAt: Date?
+    +deliveredAt: Date?
+    +cancelledAt: Date?
+    +failedAt: Date?
+    +refundedAt: Date?
+  }
+
+  class DeliveryCancellation {
+    +reason: String?
+    +cancelledBy: CancelledBy?
+  }
+
+  class Notification {
+    +_id: ObjectId
+    +recipient: ObjectId
+    +title: String
+    +message: String
+    +type: NotificationType
+    +reference: ObjectId?
+    +referenceModel: ReferenceModel?
+    +isRead: Boolean = false
+    +readAt: Date?
+    +data: Object = {}
+    +createdAt: Date
+    +updatedAt: Date
+  }
+
+  class GeoPoint {
+    +type: String = "Point"
+    +coordinates: Number[2]
+  }
+}
+
+package "Application Modules (Exported Functions)" {
+  class AuthController <<controller>> {
+    +register()
+    +login()
+    +verifyEmail()
+    +resendVerificationEmail()
+    +forgotPassword()
+    +resetPassword()
+    +getCurrentUser()
+    +changePassword()
+    +logout()
+  }
+
+  class TripController <<controller>> {
+    +createTrip()
+    +listDriverTrips()
+    +listAvailableTrips()
+    +getTripById()
+    +updateTripStatus()
+  }
+
+  class DeliveryController <<controller>> {
+    +estimateDeliveryPrice()
+    +createDelivery()
+    +listUserDeliveries()
+    +listAdminDeliveries()
+    +getDeliveryById()
+    +attachDeliveryToTrip()
+    +cancelDelivery()
+    +listDriverAvailableDeliveries()
+    +acceptDelivery()
+    +rejectDelivery()
+    +getDriverActiveDelivery()
+    +updateDriverLiveLocation()
+    +markPickupCompleted()
+    +updateDeliveryProgress()
+    +markDeliveryCompleted()
+    +updatePaymentStatus()
+  }
+
+  class MapsUtils <<utility>> {
+    +getDistance(origin, destination)
+    +getDirections(origin, destination, waypoints)
+    +geocodeAddress(address)
+    +reverseGeocode(coordinates)
+  }
+
+  class MapsRoutingUtils <<utility>> {
+    +getRouteDistance(origin, destination)
+    +getRouteDirections(origin, destination, waypoints)
+  }
+
+  class MapsGeocodeUtils <<utility>> {
+    +geocodeAddress(query)
+    +reverseGeocode(lat, lng)
+  }
+
+  class DeliveryStatusUtils <<utility>> {
+    +canTransitionDeliveryStatus(fromStatus, toStatus)
+    +isTerminalDeliveryStatus(status)
+    +isGlobalDeliveryRejectionStatus(status)
+  }
+
+  class PricingUtils <<utility>> {
+    +calculateRidePrice(distance, duration, vehicleType)
+    +calculateDeliveryPrice(distance, packageSize, packageWeight)
+    +calculateDeliveryMvpPrice(distanceKm, sizeCategory, weightKg, isUrgent)
+  }
+
+  class NotificationUtils <<utility>> {
+    +createNotification(notificationData)
+  }
+}
+
+package "Enums" {
+  enum UserRole {
+    client
+    driver
+    admin
+    authority
+  }
+
+  enum UserPaymentMethodType {
+    card
+    paypal
+  }
+
+  enum DriverStatus {
+    pending
+    approved
+    rejected
+    suspended
+  }
+
+  enum VehicleType {
+    standard
+    comfort
+    premium
+    van
+  }
+
+  enum DriverDocumentType {
+    license
+    idCard
+    insurance
+    vehicleRegistration
+    other
+  }
+
+  enum TripStatus {
+    planned
+    active
+    completed
+    cancelled
+  }
+
+  enum PackageSize {
+    small
+    medium
+    large
+    xlarge
+  }
+
+  enum DeliveryStatus {
+    Draft
+    Pending
+    Accepted
+    DriverArrivedPickup
+    PickedUp
+    InTransit
+    ArrivedDropoff
+    Delivered
+    CancelledByUser
+    CancelledByDriver
+    Rejected
+    FailedDelivery
+    Refunded
+  }
+
+  enum DeliveryPaymentMethod {
+    card
+    cash
+    paypal
+  }
+
+  enum DeliveryPaymentStatus {
+    pending
+    completed
+    failed
+    refunded
+    cash_pending
+    cash_received
+  }
+
+  enum CancelledBy {
+    user
+    driver
+    admin
+    system
+  }
+
+  enum NotificationType {
+    delivery_request
+    delivery_accepted
+    delivery_picked_up
+    delivery_completed
+    delivery_cancelled
+    payment
+    account
+    promotion
+    system
+  }
+
+  enum ReferenceModel {
+    Delivery
+    User
+  }
+}
+
+' Compositions and embedded subdocuments
+User "1" o-- "0..*" FavoriteAddress : favoriteAddresses
+User "1" o-- "0..*" UserPaymentMethod : paymentMethods
+UserPaymentMethod "1" *-- "1" UserPaymentDetails : details
+
+Driver "1" *-- "1" Vehicle : vehicle
+Driver "1" *-- "1" DriverServices : services
+Driver "1" o-- "0..1" BankInfo : bankInfo
+Driver "1" o-- "0..*" DriverDocument : documents
+Driver "1" *-- "1" GeoPoint : currentLocation
+
+Trip "1" *-- "1" TripPoint : origin
+Trip "1" *-- "1" TripPoint : destination
+TripPoint "1" *-- "1" GeoPoint : location
+
+Delivery "1" *-- "1" DeliveryPoint : pickup
+Delivery "1" *-- "1" DeliveryPoint : dropoff
+DeliveryPoint "1" *-- "1" GeoPoint : location
+Delivery "1" *-- "1" Recipient : recipient
+Delivery "1" *-- "1" DeliveryPackage : package
+Delivery "1" *-- "1" DeliveryPricing : pricing
+Delivery "1" *-- "1" DeliveryPayment : payment
+Delivery "1" o-- "0..1" ProofOfDelivery : proofOfDelivery
+Delivery "1" o-- "0..1" DeliveryTimeline : timeline
+Delivery "1" o-- "0..1" DeliveryCancellation : cancellation
+
+' References between aggregate roots
+Driver "0..*" --> "1" User : user
+Driver "0..*" --> "0..1" Delivery : currentRide
+Trip "0..*" --> "1" Driver : driver
+Delivery "0..*" --> "1" User : sender
+Delivery "0..*" --> "0..1" Driver : assignedDriver
+Delivery "0..*" --> "0..1" Trip : trip
+Delivery "0..*" --> "0..*" Driver : rejectedBy
+Notification "0..*" --> "1" User : recipient
+Notification "0..*" --> "0..1" Delivery : reference (if referenceModel=Delivery)
+Notification "0..*" --> "0..1" User : reference (if referenceModel=User)
+
+' Enum bindings
+User --> UserRole
+UserPaymentMethod --> UserPaymentMethodType
+Driver --> DriverStatus
+Vehicle --> VehicleType
+DriverDocument --> DriverDocumentType
+Trip --> TripStatus
+DeliveryPackage --> PackageSize
+Delivery --> DeliveryStatus
+DeliveryPayment --> DeliveryPaymentMethod
+DeliveryPayment --> DeliveryPaymentStatus
+DeliveryCancellation --> CancelledBy
+Notification --> NotificationType
+Notification --> ReferenceModel
+
+' Application dependencies
+AuthController ..> User
+AuthController ..> Driver
+TripController ..> Trip
+TripController ..> Driver
+DeliveryController ..> Delivery
+DeliveryController ..> Driver
+DeliveryController ..> Trip
+DeliveryController ..> DeliveryStatusUtils
+DeliveryController ..> PricingUtils
+DeliveryController ..> NotificationUtils
+DeliveryController ..> MapsRoutingUtils
+MapsUtils ..> MapsRoutingUtils
+MapsUtils ..> MapsGeocodeUtils
+
+note right of User
+Admin and Authority are not separate classes
+in the current implementation.
+They are values of User.role.
+end note
+
+note bottom of Driver
+Driver.user has a unique constraint in the schema.
+This enforces one driver profile per user.
+end note
+
+note bottom of DeliveryStatusUtils
+Global Rejected transition is currently disabled.
+Driver rejections are tracked in Delivery.rejectedBy while status remains Pending.
+end note
+
+@enduml

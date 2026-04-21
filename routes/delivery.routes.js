@@ -5,6 +5,7 @@ import {
   cancelDelivery,
   createDelivery,
   estimateDeliveryPrice,
+  getDeliveryPdf,
   getDeliveryById,
   getDriverActiveDelivery,
   listAdminDeliveries,
@@ -52,6 +53,7 @@ router.post("/:deliveryId/pickup-completed", authorize("driver"), markPickupComp
 router.post("/:deliveryId/progress", authorize("driver"), validateRequest(updateDeliveryProgressSchema), updateDeliveryProgress)
 router.post("/:deliveryId/delivery-completed", authorize("driver"), validateRequest(markDeliveredSchema), markDeliveryCompleted)
 router.patch("/:deliveryId/payment-status", authorize("admin", "authority"), validateRequest(updatePaymentStatusSchema), updatePaymentStatus)
+router.get("/:deliveryId/pdf", getDeliveryPdf)
 router.get("/:deliveryId", getDeliveryById)
 
 export default router

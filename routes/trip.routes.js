@@ -1,6 +1,7 @@
 import express from "express"
 import {
   createTrip,
+  getTripPdf,
   getTripById,
   listAvailableTrips,
   listDriverTrips,
@@ -22,6 +23,7 @@ router.get("/available", authorize("client", "driver", "admin", "authority"), li
 router.get("/driver/mine", authorize("driver"), listDriverTrips)
 router.post("/", authorize("driver"), validateRequest(createTripSchema), createTrip)
 router.patch("/:tripId/status", authorize("driver", "admin", "authority"), validateRequest(updateTripStatusSchema), updateTripStatus)
+router.get("/:tripId/pdf", getTripPdf)
 router.get("/:tripId", getTripById)
 
 export default router

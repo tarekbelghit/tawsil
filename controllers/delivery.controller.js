@@ -7,6 +7,14 @@ import { calculateDeliveryMvpPrice } from "../utils/pricing.utils.js"
 import { getRouteDistance } from "../utils/maps-routing.utils.js"
 import { createNotification } from "../utils/notification.utils.js"
 import {
+  buildDeliveryPdfUrl,
+  canAccessDeliveryPrint,
+  generateDeliveryPdfBuffer,
+  isAutoPdfRequest,
+  loadDeliveryPrintContext,
+  sendPdfInline,
+} from "../utils/pdf.utils.js"
+import {
   DELIVERY_STATUS,
   canTransitionDeliveryStatus,
   isTerminalDeliveryStatus,
@@ -382,7 +390,44 @@ export const createDelivery = async (req, res, next) => {
       isUrgent: !!req.body.isUrgent,
     })
 
-    return sendSuccess(res, 201, "Delivery created successfully", { delivery })
+    const pdfUrl = buildDeliveryPdfUrl(req, delivery._id)
+
+    if (isAutoPdfRequest(req)) {
+      const deliveryPrintContext = await loadDeliveryPrintContext(delivery._id)
+      if (!deliveryPrintContext) {
+        return next(createError(404, "Delivery not found"))
+      }
+
+      const pdfBuffer = await generateDeliveryPdfBuffer(deliveryPrintContext.payload)
+      return sendPdfInline(res, {
+        fileName: `delivery-${delivery._id}.pdf`,
+        buffer: pdfBuffer,
+        statusCode: 201,
+      })
+    }
+
+    return sendSuccess(res, 201, "Delivery created successfully", { delivery, pdfUrl })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const getDeliveryPdf = async (req, res, next) => {
+  try {
+    const deliveryPrintContext = await loadDeliveryPrintContext(req.params.deliveryId)
+    if (!deliveryPrintContext) {
+      return next(createError(404, "Delivery not found"))
+    }
+
+    if (!canAccessDeliveryPrint({ delivery: deliveryPrintContext.delivery, user: req.user })) {
+      return next(createError(403, "You are not authorized to access this delivery"))
+    }
+
+    const pdfBuffer = await generateDeliveryPdfBuffer(deliveryPrintContext.payload)
+    return sendPdfInline(res, {
+      fileName: `delivery-${deliveryPrintContext.delivery._id}.pdf`,
+      buffer: pdfBuffer,
+    })
   } catch (error) {
     next(error)
   }

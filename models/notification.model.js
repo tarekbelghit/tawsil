@@ -37,6 +37,14 @@ const notificationSchema = new mongoose.Schema(
     referenceModel: {
       type: String,
       enum: ["Delivery", "User"],
+      validate: {
+        validator: function (value) {
+          const hasReference = !!this.reference
+          const hasReferenceModel = !!value
+          return hasReference === hasReferenceModel
+        },
+        message: "reference and referenceModel must be provided together",
+      },
     },
     isRead: {
       type: Boolean,

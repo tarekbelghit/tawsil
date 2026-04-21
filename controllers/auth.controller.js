@@ -13,6 +13,26 @@ const normalizeRole = (role) => {
   return role
 }
 
+const normalizeEmail = (email) => String(email || "").trim().toLowerCase()
+
+const sanitizeUser = (userDoc) => {
+  if (!userDoc) {
+    return null
+  }
+
+  const safeUser = {
+    ...(typeof userDoc.toObject === "function" ? userDoc.toObject() : userDoc),
+  }
+
+  delete safeUser.password
+  delete safeUser.verificationCodeHash
+  delete safeUser.verificationCodeExpires
+  delete safeUser.resetPasswordToken
+  delete safeUser.resetPasswordExpires
+
+  return safeUser
+}
+
 const buildVerificationCodePayload = () => {
   const code = String(Math.floor(100000 + Math.random() * 900000))
   const codeHash = crypto.createHash("sha256").update(code).digest("hex")
@@ -48,35 +68,16 @@ export const register = async (req, res, next) => {
     } = req.body;
 
     const normalizedRole = normalizeRole(role)
+    const normalizedEmail = normalizeEmail(email)
 
     
-    if (!firstName || !lastName || !email || !password || !phone || !role) {
+    if (!firstName || !lastName || !normalizedEmail || !password || !phone || !role) {
       return next(createError(400, "Tous les champs sont obligatoires"));
     }
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return next(createError(400, "Un utilisateur avec cet email existe déjà"));
-    }
-
-    const { code, codeHash, codeExpires } = buildVerificationCodePayload()
-
-    const user = new User({
-      firstName,
-      lastName,
-      email,
-      password,
-      phone,
-      role: normalizedRole,
-      verificationCodeHash: codeHash,
-      verificationCodeExpires: codeExpires,
-    });
-
-    await user.save();
-
-    
-    if (user.role === "driver") {
-      if (
+    if (
+      normalizedRole === "driver" &&
+      (
         !licenseNumber ||
         !licenseExpiry ||
         !idCard ||
@@ -88,30 +89,56 @@ export const register = async (req, res, next) => {
         !vehicleLicensePlate ||
         !vehicleInsuranceNumber ||
         !vehicleInsuranceExpiry
-      ) {
-        return next(
-          createError(400, "Tous les champs du conducteur sont obligatoires")
-        );
+      )
+    ) {
+      return next(createError(400, "Tous les champs du conducteur sont obligatoires"))
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return next(createError(400, "Un utilisateur avec cet email existe déjà"));
+    }
+
+    const { code, codeHash, codeExpires } = buildVerificationCodePayload()
+
+    const user = new User({
+      firstName,
+      lastName,
+      email: normalizedEmail,
+      password,
+      phone,
+      role: normalizedRole,
+      verificationCodeHash: codeHash,
+      verificationCodeExpires: codeExpires,
+    });
+
+    await user.save();
+
+    
+    if (user.role === "driver") {
+      try {
+        const driver = new Driver({
+          user: user._id,
+          licenseNumber,
+          licenseExpiry,
+          idCard,
+          vehicle: {
+            type: vehicleType,
+            make: vehicleMake,
+            model: vehicleModel,
+            year: vehicleYear,
+            color: vehicleColor,
+            licensePlate: vehicleLicensePlate,
+            insuranceNumber: vehicleInsuranceNumber,
+            insuranceExpiry: vehicleInsuranceExpiry,
+          },
+        });
+
+        await driver.save();
+      } catch (error) {
+        await User.findByIdAndDelete(user._id)
+        throw error
       }
-
-      const driver = new Driver({
-        user: user._id,
-        licenseNumber,
-        licenseExpiry,
-        idCard,
-        vehicle: {
-          type: vehicleType,
-          make: vehicleMake,
-          model: vehicleModel,
-          year: vehicleYear,
-          color: vehicleColor,
-          licensePlate: vehicleLicensePlate,
-          insuranceNumber: vehicleInsuranceNumber,
-          insuranceExpiry: vehicleInsuranceExpiry,
-        },
-      });
-
-      await driver.save();
     }
 
     const codeSent = await sendVerificationEmail(user.email, code)
@@ -119,10 +146,7 @@ export const register = async (req, res, next) => {
       return next(createError(503, "Unable to send verification code. Please retry."))
     }
 
-    const userWithoutPassword = { ...user.toObject() }
-    delete userWithoutPassword.password
-    delete userWithoutPassword.verificationCodeHash
-    delete userWithoutPassword.verificationCodeExpires
+    const userWithoutPassword = sanitizeUser(user)
 
     return sendSuccess(
       res,
@@ -137,20 +161,21 @@ export const register = async (req, res, next) => {
 
 
 export const login = async(req , res , next)=>{
-  console.log("Données reçues dans req.body:", req.body);
   try{
     const {email , password} = req.body;
-    if(!email || !password){
-      return next(createError(401, "toute le champ oblogatoire"))
+    const normalizedEmail = normalizeEmail(email)
+
+    if(!normalizedEmail || !password){
+      return next(createError(400, "All fields are required"))
     }
 
-    const user = await User.findOne({email}).select("+password")
+    const user = await User.findOne({ email: normalizedEmail }).select("+password")
     if(!user){
       return next(createError(401 , "Invalid email or password"))
     }
 
-    const isPasswordValide = await user.comparePassword(password)
-    if(!isPasswordValide){
+    const isPasswordValid = await user.comparePassword(password)
+    if(!isPasswordValid){
       return next(createError(401 , "Invalid email or password"))
     }
 
@@ -169,12 +194,9 @@ export const login = async(req , res , next)=>{
 
     const token = user.generateAuthToken();
 
-    const userWithoutPassword = { ...user.toObject() }
-    delete userWithoutPassword.password
-    delete userWithoutPassword.verificationCodeHash
-    delete userWithoutPassword.verificationCodeExpires
+    const userWithoutPassword = sanitizeUser(user)
 
-    return sendSuccess(res, 201, "Login successful", {
+    return sendSuccess(res, 200, "Login successful", {
       token,
       user: userWithoutPassword,
     })
@@ -188,14 +210,15 @@ export const login = async(req , res , next)=>{
 export const verifyEmail = async (req, res, next) => {
   try {
     const { email, code } = req.body
+    const normalizedEmail = normalizeEmail(email)
 
     const codeHash = crypto.createHash("sha256").update(String(code)).digest("hex")
 
     const user = await User.findOne({
-      email,
+      email: normalizedEmail,
       verificationCodeHash: codeHash,
       verificationCodeExpires: { $gt: new Date() },
-    })
+    }).select("+verificationCodeHash +verificationCodeExpires")
 
     if (!user) {
       return next(createError(400, "Invalid or expired verification code"))
@@ -216,11 +239,12 @@ export const resendVerificationEmail = async(req , res , next)=>{
 
   try {
     const {email} = req.body;
+    const normalizedEmail = normalizeEmail(email)
 
-    if (!email) {
+    if (!normalizedEmail) {
       return next(createError(400, "EMAIL_REQUIRED"))
     }
-    const user = await User.findOne({email})
+    const user = await User.findOne({ email: normalizedEmail })
     if(!user){
       return next(createError(404 , "EMAIL_NOT_FOUND"))
     }
@@ -250,25 +274,34 @@ export const resendVerificationEmail = async(req , res , next)=>{
 export const forgotPassword = async(req , res , next)=>{
   try{
     const {email} = req.body;
-    if(!email){
+    const normalizedEmail = normalizeEmail(email)
+
+    if(!normalizedEmail){
       return next(createError(400 , "EMAIL_REQUIRED"))
     }
 
-    const user = await User.findOne({email})
+    const user = await User.findOne({ email: normalizedEmail })
     if(!user){
       return next(createError(404 , "EMAIL_NOT_FOUND"))
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex")
+    const resetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex")
     const resetTokenExpires = new Date(Date.now() + 1 * 60 * 60 * 1000)
 
 
-    user.resetPasswordToken = resetToken
+    user.resetPasswordToken = resetTokenHash
     user.resetPasswordExpires = resetTokenExpires
     await user.save();
 
 
-    await sendPasswordResetEmail(user.email , resetToken);
+    const resetEmailSent = await sendPasswordResetEmail(user.email , resetToken)
+    if (!resetEmailSent) {
+      user.resetPasswordToken = undefined
+      user.resetPasswordExpires = undefined
+      await user.save()
+      return next(createError(503, "Unable to send password reset email. Please retry."))
+    }
 
 
     return sendSuccess(res, 200, "Password reset email sent successfully")
@@ -282,12 +315,13 @@ export const resetPassword = async (req, res, next) => {
   try {
     const { token } = req.params
     const { password } = req.body
+    const tokenHash = crypto.createHash("sha256").update(String(token)).digest("hex")
 
     
     const user = await User.findOne({
-      resetPasswordToken: token,
-      resetPasswordExpires: { $gt: Date.now() },
-    })
+      resetPasswordToken: tokenHash,
+      resetPasswordExpires: { $gt: new Date() },
+    }).select("+resetPasswordToken +resetPasswordExpires")
 
     if (!user) {
       return next(createError(400, "Invalid or expired reset token"))
@@ -313,7 +347,9 @@ export const getCurrentUser = async (req, res, next) => {
       return next(createError(404, "User not found"))
     }
 
-    return sendSuccess(res, 200, "Current user fetched successfully", { user })
+    return sendSuccess(res, 200, "Current user fetched successfully", {
+      user: sanitizeUser(user),
+    })
   } catch (error) {
     next(error)
   }

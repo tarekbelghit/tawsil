@@ -1,5 +1,19 @@
 import mongoose from "mongoose"
 
+const isValidLngLat = (coordinates) => {
+  if (!Array.isArray(coordinates) || coordinates.length !== 2) {
+    return false
+  }
+
+  const [lng, lat] = coordinates
+  return (
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    Math.abs(lng) <= 180 &&
+    Math.abs(lat) <= 90
+  )
+}
+
 const deliverySchema = new mongoose.Schema(
   {
     sender: {
@@ -36,6 +50,10 @@ const deliverySchema = new mongoose.Schema(
         coordinates: {
           type: [Number],
           required: [true, "Pickup coordinates are required"],
+          validate: {
+            validator: isValidLngLat,
+            message: "Coordinates must be valid [lng, lat]",
+          },
         },
       },
     },
@@ -53,6 +71,10 @@ const deliverySchema = new mongoose.Schema(
         coordinates: {
           type: [Number],
           required: [true, "Dropoff coordinates are required"],
+          validate: {
+            validator: isValidLngLat,
+            message: "Coordinates must be valid [lng, lat]",
+          },
         },
       },
     },

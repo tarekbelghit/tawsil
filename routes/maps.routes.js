@@ -48,7 +48,7 @@ router.post('/distance', withPublicMapHandler('distance', 'Failed to calculate d
 
 // Get directions between two points
 router.post('/directions', withPublicMapHandler('directions', 'Failed to get directions', async (req, res) => {
-    const { origin, destination, waypoints = [] } = req.body;
+  const { origin, destination, waypoints = [], includeStates, statesMinDistanceMeters, statesMaxSamples } = req.body;
     
     if (!origin || !destination) {
       return res.status(400).json({
@@ -57,7 +57,11 @@ router.post('/directions', withPublicMapHandler('directions', 'Failed to get dir
       });
     }
 
-    const result = await getDirections(origin, destination, waypoints);
+    const result = await getDirections(origin, destination, waypoints, {
+      includeStates: includeStates === true,
+      minDistanceMeters: Number(statesMinDistanceMeters) || undefined,
+      maxSamples: Number(statesMaxSamples) || undefined,
+    });
     
     res.json({
       success: true,

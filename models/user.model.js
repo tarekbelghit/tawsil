@@ -51,10 +51,22 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    verificationCodeHash: String,
-    verificationCodeExpires: Date,
-    resetPasswordToken: String,
-    resetPasswordExpires: Date,
+    verificationCodeHash: {
+      type: String,
+      select: false,
+    },
+    verificationCodeExpires: {
+      type: Date,
+      select: false,
+    },
+    resetPasswordToken: {
+      type: String,
+      select: false,
+    },
+    resetPasswordExpires: {
+      type: Date,
+      select: false,
+    },
     rating: {
       type: Number,
       default: 0,

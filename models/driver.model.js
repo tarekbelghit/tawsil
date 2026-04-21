@@ -1,11 +1,26 @@
 import mongoose from "mongoose"
 
+const isValidLngLat = (coordinates) => {
+  if (!Array.isArray(coordinates) || coordinates.length !== 2) {
+    return false
+  }
+
+  const [lng, lat] = coordinates
+  return (
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    Math.abs(lng) <= 180 &&
+    Math.abs(lat) <= 90
+  )
+}
+
 const driverSchema = new mongoose.Schema(
   {
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      unique: true,
     },
     licenseNumber: {
       type: String,
@@ -78,6 +93,10 @@ const driverSchema = new mongoose.Schema(
       coordinates: {
         type: [Number],
         default: [0, 0],
+        validate: {
+          validator: isValidLngLat,
+          message: "Coordinates must be valid [lng, lat]",
+        },
       },
     },
     services: {

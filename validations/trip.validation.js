@@ -3,6 +3,10 @@ import { z } from "zod"
 const coordinatesSchema = z
   .array(z.number())
   .length(2, "Coordinates must contain [lng, lat]")
+  .refine(
+    ([lng, lat]) => Math.abs(lng) <= 180 && Math.abs(lat) <= 90,
+    "Coordinates must be valid [lng, lat]",
+  )
 
 const pointSchema = z.object({
   address: z.string().min(3),

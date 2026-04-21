@@ -2,6 +2,13 @@ import Driver from "../models/driver.model.js"
 import Trip from "../models/trip.model.js"
 import { createError } from "../utils/error.utils.js"
 import { sendSuccess } from "../utils/api-response.utils.js"
+import {
+  buildTripPdfUrl,
+  generateTripPdfBuffer,
+  isAutoPdfRequest,
+  loadTripPrintContext,
+  sendPdfInline,
+} from "../utils/pdf.utils.js"
 
 export const createTrip = async (req, res, next) => {
   try {
@@ -38,7 +45,40 @@ export const createTrip = async (req, res, next) => {
       notes: req.body.notes,
     })
 
-    return sendSuccess(res, 201, "Trip created successfully", { trip })
+    const pdfUrl = buildTripPdfUrl(req, trip._id)
+
+    if (isAutoPdfRequest(req)) {
+      const tripPrintContext = await loadTripPrintContext(trip._id)
+      if (!tripPrintContext) {
+        return next(createError(404, "Trip not found"))
+      }
+
+      const pdfBuffer = await generateTripPdfBuffer(tripPrintContext.payload)
+      return sendPdfInline(res, {
+        fileName: `trip-${trip._id}.pdf`,
+        buffer: pdfBuffer,
+        statusCode: 201,
+      })
+    }
+
+    return sendSuccess(res, 201, "Trip created successfully", { trip, pdfUrl })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export const getTripPdf = async (req, res, next) => {
+  try {
+    const tripPrintContext = await loadTripPrintContext(req.params.tripId)
+    if (!tripPrintContext) {
+      return next(createError(404, "Trip not found"))
+    }
+
+    const pdfBuffer = await generateTripPdfBuffer(tripPrintContext.payload)
+    return sendPdfInline(res, {
+      fileName: `trip-${tripPrintContext.trip._id}.pdf`,
+      buffer: pdfBuffer,
+    })
   } catch (error) {
     next(error)
   }

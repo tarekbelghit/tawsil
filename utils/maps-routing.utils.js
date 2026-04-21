@@ -22,6 +22,135 @@ const parseLatLngString = (value) => {
   return { lat, lng }
 }
 
+const decodePolyline = (encoded, precision = 5) => {
+  if (typeof encoded !== "string" || encoded.length === 0) {
+    return []
+  }
+
+  let index = 0
+  let lat = 0
+  let lng = 0
+  const factor = 10 ** precision
+  const points = []
+
+  while (index < encoded.length) {
+    let shift = 0
+    let result = 0
+    let byte
+
+    do {
+      if (index >= encoded.length) {
+        return []
+      }
+      byte = encoded.charCodeAt(index) - 63
+      index += 1
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20)
+
+    const deltaLat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1
+    lat += deltaLat
+
+    shift = 0
+    result = 0
+
+    do {
+      if (index >= encoded.length) {
+        return []
+      }
+      byte = encoded.charCodeAt(index) - 63
+      index += 1
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20)
+
+    const deltaLng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1
+    lng += deltaLng
+
+    points.push({
+      lat: lat / factor,
+      lng: lng / factor,
+    })
+  }
+
+  return points
+}
+
+const toGeoJsonLineString = (path = []) => {
+  if (!Array.isArray(path) || path.length === 0) {
+    return null
+  }
+
+  return {
+    type: "LineString",
+    coordinates: path.map((point) => [point.lng, point.lat]),
+  }
+}
+
+const normalizeRouteGeometry = (geometry) => {
+  if (!geometry) {
+    return {
+      polyline: null,
+      geometry: null,
+      geometryRaw: null,
+      coordinates: [],
+      path: [],
+    }
+  }
+
+  if (typeof geometry === "string") {
+    const path = decodePolyline(geometry)
+    const lineString = toGeoJsonLineString(path)
+
+    return {
+      polyline: geometry,
+      geometry: lineString,
+      geometryRaw: geometry,
+      coordinates: lineString?.coordinates || [],
+      path,
+    }
+  }
+
+  if (typeof geometry === "object") {
+    const coordinateList = Array.isArray(geometry.coordinates) ? geometry.coordinates : []
+    const path = coordinateList.map((coordinate) => normalizePoint(coordinate)).filter((point) => point !== null)
+    const lineString = toGeoJsonLineString(path)
+
+    return {
+      polyline: null,
+      geometry: lineString || (geometry.type === "LineString" ? geometry : null),
+      geometryRaw: geometry,
+      coordinates: lineString?.coordinates || (Array.isArray(geometry.coordinates) ? geometry.coordinates : []),
+      path,
+    }
+  }
+
+  return {
+    polyline: null,
+    geometry: null,
+    geometryRaw: null,
+    coordinates: [],
+    path: [],
+  }
+}
+
+const normalizeRoute = (route) => {
+  if (!route || typeof route !== "object") {
+    return route
+  }
+
+  const normalizedGeometry = normalizeRouteGeometry(route.geometry)
+
+  return {
+    ...route,
+    polyline: normalizedGeometry.polyline,
+    geometry: normalizedGeometry.geometry,
+    geometryRaw: normalizedGeometry.geometryRaw,
+    coordinates: normalizedGeometry.coordinates,
+    path: normalizedGeometry.path,
+  }
+}
+
 const normalizePoint = (point) => {
   if (Array.isArray(point) && point.length === 2) {
     const lng = toNumber(point[0])
@@ -37,8 +166,8 @@ const normalizePoint = (point) => {
   }
 
   if (point && typeof point === "object") {
-    const lat = toNumber(point.lat)
-    const lng = toNumber(point.lng)
+    const lat = toNumber(point.lat ?? point.latitude)
+    const lng = toNumber(point.lng ?? point.lon ?? point.longitude)
 
     if (lat === null || lng === null) {
       return null
@@ -143,15 +272,20 @@ export const getRouteDirections = async (origin, destination, waypoints = []) =>
     waypointPoints,
   })
 
-  const legs = Array.isArray(route.legs) ? route.legs : []
+  const normalizedRoute = normalizeRoute(route)
+  const normalizedRoutes = routes.map((candidateRoute) => normalizeRoute(candidateRoute))
+  const legs = Array.isArray(normalizedRoute.legs) ? normalizedRoute.legs : []
   const steps = legs.flatMap((leg) => (Array.isArray(leg?.steps) ? leg.steps : []))
 
   return {
     distanceMeters: route.distance,
     durationSeconds: route.duration,
-    polyline: typeof route.geometry === "string" ? route.geometry : null,
-    geometry: route.geometry || null,
-    routes,
+    polyline: normalizedRoute.polyline,
+    geometry: normalizedRoute.geometry,
+    geometryRaw: normalizedRoute.geometryRaw,
+    coordinates: normalizedRoute.coordinates,
+    path: normalizedRoute.path,
+    routes: normalizedRoutes,
     legs,
     steps,
     warnings: waypointPoints.length !== waypoints.length ? ["Some waypoints were ignored due to invalid coordinates"] : [],

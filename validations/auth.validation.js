@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/
+
 
 export const registerSchema = z.object({
   body: z
@@ -35,7 +37,7 @@ export const registerSchema = z.object({
         .min(8, "Le mot de passe doit contenir au moins 8 caractères")
         .max(128, "Le mot de passe ne peut pas dépasser 128 caractères")
         .regex(
-          /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/,
+          PASSWORD_COMPLEXITY_REGEX,
           "Le mot de passe doit contenir au moins une minuscule, une majuscule, un chiffre et un caractère spécial",
         ),
 
@@ -219,7 +221,7 @@ export const loginSchema = z.object({
           .min(8, "Le mot de passe doit contenir au moins 8 caractères")
           .max(128, "Le mot de passe ne peut pas dépasser 128 caractères")
           .regex(
-            /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/,
+            PASSWORD_COMPLEXITY_REGEX,
             "Le mot de passe doit contenir au moins une minuscule, une majuscule, un chiffre et un caractère spécial",
           ),
   
@@ -257,7 +259,7 @@ export const loginSchema = z.object({
           .min(8, "Le nouveau mot de passe doit contenir au moins 8 caractères")
           .max(128, "Le nouveau mot de passe ne peut pas dépasser 128 caractères")
           .regex(
-            /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/,
+            PASSWORD_COMPLEXITY_REGEX,
             "Le nouveau mot de passe doit contenir au moins une minuscule, une majuscule, un chiffre et un caractère spécial",
           ),
   
